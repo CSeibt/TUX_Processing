@@ -19,6 +19,9 @@ double ApplyCalibration(UShort_t energy_ch, TF1* calib_function) {
 }
 
 int CreateProcessedFile(const string& run_path, int bin_index, ProcSetup* proc_setup, const run_setup* my_run_setup, bool is_first_file) {
+
+    int verbose = proc_setup->verbose;
+    
     cout << "Processing file: " << run_path << endl;
     cout << "Is first file: " << (is_first_file ? "Yes" : "No") << endl;
     int debug = 0;
@@ -44,7 +47,7 @@ int CreateProcessedFile(const string& run_path, int bin_index, ProcSetup* proc_s
         fread(&header, sizeof(header), 1, binfile);
         cout << "Header read from first file: " << header << endl;
     }
-    
+    int events_read = 0;
     UShort_t board;
     UShort_t channel;
     ULong64_t time;
@@ -142,6 +145,10 @@ int CreateProcessedFile(const string& run_path, int bin_index, ProcSetup* proc_s
         wfs->clear();
         pileup = false;
         saturation = false;
+        events_read++;
+        if (verbose > 0 && events_read % 10000 == 0) {
+            cout << "Processed " << events_read << " events." << endl;
+        }
     }
     cout << "Finished processing binary file: " << run_path << endl;
 
