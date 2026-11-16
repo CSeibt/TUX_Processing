@@ -8,6 +8,11 @@ cmake ../
 make
 ./biro_proc ../examples/json_files/<name>.json
 
+To process the bin files belonging to each run concurrently, pass the desired
+maximum number of worker threads:
+
+./build/biro_proc -t 4 examples/json_files/<name>.json
+
 2.2 You can also create the build directory anywhere then it is:
 mkdir build
 cmake <path_to_TUX_Processing/>

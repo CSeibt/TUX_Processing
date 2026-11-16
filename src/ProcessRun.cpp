@@ -1,6 +1,14 @@
 #include "ProcessRun.h"
 
-// Raw files are named with the run identifier and use the .BIN extension.
+#include <atomic>
+#include <thread>
+
+/**
+ * Find and sort all binary files belonging to a run.
+ *
+ * Sorting determines the file index used in each processed output filename
+ * and identifies the first file, which contains the shared binary header.
+ */
 vector<string> GetBinFileList(const string& run_path, const string& run) {
     vector<string> bin_file_list;
 
@@ -27,7 +35,13 @@ vector<string> GetBinFileList(const string& run_path, const string& run) {
     return bin_file_list;
 }
 
-// The first two bytes describe which optional fields follow each event.
+/**
+ * Read the run-level binary header from the first input file.
+ *
+ * The header flags describe the optional fields present in every event record.
+ * The first event is skipped only when waveforms are present because that
+ * record also contains the waveform metadata needed by the decoder.
+ */
 int ReadHeader(run_setup* my_run_setup) {
     UShort_t header;
     UShort_t board, channel, energy_ch;
@@ -74,7 +88,7 @@ int ReadHeader(run_setup* my_run_setup) {
     return 0;
 }
 
-int ProcessRun(ProcSetup* setup, string run) {
+int ProcessRun(ProcSetup* setup, string run, size_t thread_count) {
     cout << "Processing run: " << run << endl;
     string run_path = setup->GetRawPath() + run + "/RAW/";
     run_setup my_run_setup;
@@ -93,15 +107,51 @@ int ProcessRun(ProcSetup* setup, string run) {
     }
 
     // The first file includes the shared binary header; subsequent files start
-    // directly with event records.
-    for (int i = 0; i < my_run_setup.bin_files.size(); i++) {
-        if (i == 0) {
-            debug = CreateProcessedFile(my_run_setup.bin_files[i], i, setup, &my_run_setup, true);
-        } else {
-            debug = CreateProcessedFile(my_run_setup.bin_files[i], i, setup, &my_run_setup, false);
+    // directly with event records. Each output is independent, so multiple
+    // files can be processed concurrently when requested.
+    if (thread_count <= 1 || my_run_setup.bin_files.size() <= 1) {
+        for (size_t i = 0; i < my_run_setup.bin_files.size(); i++) {
+            debug = CreateProcessedFile(
+                my_run_setup.bin_files[i], static_cast<int>(i), setup,
+                &my_run_setup, i == 0);
+            if (debug != 0) {
+                cerr << "Warning! CreateProcessedFile exited with error code "
+                     << debug << endl;
+                return 12;
+            }
         }
+        return 0;
+    }
+
+    // Limit the worker count to the number of files; each worker claims the
+    // next unprocessed index atomically and writes only its own result slot.
+    const size_t worker_count = min(thread_count, my_run_setup.bin_files.size());
+    atomic<size_t> next_file(0);
+    vector<int> file_errors(my_run_setup.bin_files.size(), 0);
+    vector<thread> workers;
+    workers.reserve(worker_count);
+    for (size_t worker = 0; worker < worker_count; worker++) {
+        workers.emplace_back([&]() {
+            while (true) {
+                const size_t i = next_file.fetch_add(1);
+                if (i >= my_run_setup.bin_files.size()) {
+                    return;
+                }
+                file_errors[i] = CreateProcessedFile(
+                    my_run_setup.bin_files[i], static_cast<int>(i), setup,
+                    &my_run_setup, i == 0);
+            }
+        });
+    }
+    for (auto& worker : workers) {
+        worker.join();
+    }
+
+    for (size_t i = 0; i < file_errors.size(); i++) {
+        debug = file_errors[i];
         if (debug != 0) {
-            cerr << "Warning! CreateProcessedFile exited with error code " << debug << endl;
+            cerr << "Warning! CreateProcessedFile exited with error code "
+                 << debug << " for " << my_run_setup.bin_files[i] << endl;
             return 12;
         }
     }

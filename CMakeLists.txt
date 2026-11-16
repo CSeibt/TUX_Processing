@@ -9,6 +9,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Locate ROOT and load its CMake configuration.
 find_package(ROOT REQUIRED)
 include(${ROOT_USE_FILE})
+find_package(Threads REQUIRED)
 
 # Collect all C/C++ source files under src/, including files added later.
 file(GLOB_RECURSE BIRO_PROC_SOURCES CONFIGURE_DEPENDS
@@ -31,6 +32,6 @@ target_include_directories(biro_proc PRIVATE
 )
 
 # Link the executable against the ROOT libraries.
-target_link_libraries(biro_proc PRIVATE ${ROOT_LIBRARIES})
+target_link_libraries(biro_proc PRIVATE ${ROOT_LIBRARIES} Threads::Threads)
 
 
