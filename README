@@ -4,21 +4,31 @@ How to install:
 cd TUX_Processing
 mkdir build
 cd build
-cmake ../
-make
+cmake -Dbuild_multithreaded=OFF ../
+cmake --build .
 ./biro_proc ../examples/json_files/<name>.json
 
 To process the bin files belonging to each run concurrently, pass the desired
 maximum number of worker threads:
 
-./build/biro_proc -t 4 examples/json_files/<name>.json
+./build_multithreaded/biro_proc -t 4 examples/json_files/<name>.json
 
 2.2 You can also create the build directory anywhere then it is:
 mkdir build
-cmake <path_to_TUX_Processing/>
-make 
+cmake -Dbuild_multithreaded=OFF <path_to_TUX_Processing/>
+cmake --build .
 ./biro_proc <path_to_json>.json
 But then adjust the paths in the example json files.
+
+2.3 To build the multithreaded version:
+mkdir build_multithreaded
+cd build_multithreaded
+cmake -Dbuild_multithreaded=ON ..
+cmake --build .
+./biro_proc -t 4 ../examples/json_files/<name>.json
+
+The `-t` option controls the maximum number of worker threads used to process
+bin files concurrently.
 
 
 To-do list:

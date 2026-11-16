@@ -79,12 +79,22 @@ int main(int argc, char* argv[]) {
 		return 1;
 	}
 
+#ifndef TUX_PROCESSING_MULTITHREADED
+	if (threadCount > 1) {
+		std::cerr << "Error: this build does not include multithreading; "
+				  << "configure with -Dbuild_multithreaded=ON.\n";
+		return 1;
+	}
+#endif
+
 	std::cout << "Processing JSON file: " << inputPath.string() << "\n";
 	const auto startTime = std::chrono::steady_clock::now();
 
+#ifdef TUX_PROCESSING_MULTITHREADED
 	if (threadCount > 1) {
 		ROOT::EnableThreadSafety();
 	}
+#endif
 
 	ProcSetup* procSetup = new ProcSetup(inputPath.string());
 	procSetup->Print();

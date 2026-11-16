@@ -1,7 +1,9 @@
 #include "ProcessRun.h"
 
+#ifdef TUX_PROCESSING_MULTITHREADED
 #include <atomic>
 #include <thread>
+#endif
 
 /**
  * Find and sort all binary files belonging to a run.
@@ -123,6 +125,7 @@ int ProcessRun(ProcSetup* setup, string run, size_t thread_count) {
         return 0;
     }
 
+#ifdef TUX_PROCESSING_MULTITHREADED
     // Limit the worker count to the number of files; each worker claims the
     // next unprocessed index atomically and writes only its own result slot.
     const size_t worker_count = min(thread_count, my_run_setup.bin_files.size());
@@ -157,6 +160,9 @@ int ProcessRun(ProcSetup* setup, string run, size_t thread_count) {
     }
 
     return 0;
+#else
+    return 12;
+#endif
     
 
 }

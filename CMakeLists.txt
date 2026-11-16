@@ -6,10 +6,11 @@ project(TUX_Processing)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(build_multithreaded "Enable multithreaded processing" OFF)
+
 # Locate ROOT and load its CMake configuration.
 find_package(ROOT REQUIRED)
 include(${ROOT_USE_FILE})
-find_package(Threads REQUIRED)
 
 # Collect all C/C++ source files under src/, including files added later.
 file(GLOB_RECURSE BIRO_PROC_SOURCES CONFIGURE_DEPENDS
@@ -32,6 +33,12 @@ target_include_directories(biro_proc PRIVATE
 )
 
 # Link the executable against the ROOT libraries.
-target_link_libraries(biro_proc PRIVATE ${ROOT_LIBRARIES} Threads::Threads)
+target_link_libraries(biro_proc PRIVATE ${ROOT_LIBRARIES})
+
+if(build_multithreaded)
+	find_package(Threads REQUIRED)
+	target_compile_definitions(biro_proc PRIVATE TUX_PROCESSING_MULTITHREADED)
+	target_link_libraries(biro_proc PRIVATE Threads::Threads)
+endif()
 
 
