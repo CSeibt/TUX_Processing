@@ -480,20 +480,21 @@ int CreateTimeDiffVetoTree(TTree* data_tree, TTree* timediff_tree, ProcSetup* pr
     map<pair<int, int>, UShort_t> energy_dep_before, energy_dep_after;
     map<pair<int, int>, ULong64_t> time_diff_before, time_diff_after;
     map<pair<int, int>, UShort_t> veto_thresholds;
-    vector<pair<int, int>> detector_channels;
+    vector<pair<int, int>> main_channels;
+    vector<pair<int, int>> veto_channels;
 
     for (const auto& det : main_detectors) {
         pair<int, int> key = {det.board, det.channel};
         energy_dep_before[key] = energy_dep_after[key] = 0;
         time_diff_before[key] = time_diff_after[key] = kMaxULong64;
-        detector_channels.push_back(key);
+        main_channels.push_back(key);
     }
     for (const auto& det : veto_detectors) {
         pair<int, int> key = {det.board, det.channel};
         energy_dep_before[key] = energy_dep_after[key] = 0;
         time_diff_before[key] = time_diff_after[key] = kMaxULong64;
         veto_thresholds[key] = det.veto_threshold;
-        detector_channels.push_back(key);
+        veto_channels.push_back(key);
     }
 
     data_tree->SetBranchAddress("Board", &board);
@@ -547,7 +548,18 @@ int CreateTimeDiffVetoTree(TTree* data_tree, TTree* timediff_tree, ProcSetup* pr
 
     // Build output branches using numeric board/channel names so they remain
     // unique even when detector labels are reused.
-    for (const auto& det : detector_channels) {
+    for (const auto& det : main_channels) {
+        string suffix = to_string(det.first) + "_" + to_string(det.second);
+        string name = "TimeDiffBefore_" + suffix;
+        timediff_tree->Branch(name.c_str(), &time_diff_before[det], (name + "/l").c_str());
+        name = "TimeDiffAfter_" + suffix;
+        timediff_tree->Branch(name.c_str(), &time_diff_after[det], (name + "/l").c_str());
+        name = "EnergyDepBefore_" + suffix;
+        timediff_tree->Branch(name.c_str(), &energy_dep_before[det], (name + "/s").c_str());
+        name = "EnergyDepAfter_" + suffix;
+        timediff_tree->Branch(name.c_str(), &energy_dep_after[det], (name + "/s").c_str());
+    }
+    for (const auto& det : veto_channels) {
         string suffix = to_string(det.first) + "_" + to_string(det.second);
         string name = "TimeDiffBefore_" + suffix;
         timediff_tree->Branch(name.c_str(), &time_diff_before[det], (name + "/l").c_str());
@@ -598,10 +610,34 @@ int CreateTimeDiffVetoTree(TTree* data_tree, TTree* timediff_tree, ProcSetup* pr
             *current_wfs = *wfs;
         }
 
+        
+        // Get Time difference for main channels first, then for veto channels:
+        for (const auto& det : main_channels) {
+            time_diff_before[det] = kMaxULong64;
+            energy_dep_before[det] = 0;
+            for (Long64_t j = i - 1; j >= 0; --j) {
+                data_tree->GetEntry(index_list[j]);
+                if (board == det.first && channel == det.second) {
+                    time_diff_before[det] = current_time - time;
+                    energy_dep_before[det] = energy_ch;
+                    break;
+                }
+            }
+            time_diff_after[det] = kMaxULong64;
+            energy_dep_after[det] = 0;
+            for (Long64_t j = i + 1; j < n_entries; ++j) {
+                data_tree->GetEntry(index_list[j]);
+                if (board == det.first && channel == det.second) {
+                    time_diff_after[det] = time - current_time;
+                    energy_dep_after[det] = energy_ch;
+                    break;
+                }
+            }
+        }
         // A main event is rejected when a neighbouring veto event satisfies
         // both its ADC threshold and configured time window.
         veto = false;
-        for (const auto& det : detector_channels) {
+        for (const auto& det : veto_channels) {
             time_diff_before[det] = kMaxULong64;
             energy_dep_before[det] = 0;
             for (Long64_t j = i - 1; j >= 0; --j) {
@@ -634,6 +670,14 @@ int CreateTimeDiffVetoTree(TTree* data_tree, TTree* timediff_tree, ProcSetup* pr
         }
         timediff_tree->Fill();
         
+    }
+
+    if (verbose > 1) {
+        for (auto threshold : veto_thresholds) {
+            cout << "Veto threshold for Board: " << threshold.first.first
+                << ", Channel: " << threshold.first.second
+                << " is " << threshold.second << endl;
+        }
     }
 
     delete wfs;
